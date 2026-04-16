@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+
+<html>
+<head>
+<title>FlightRadar Live</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+
+<style>
+body { margin:0; background:#0b1f2a; }
+#map { height:100vh; }
+.plane { font-size:16px; }
+</style>
+
+</head>
+
+<body>
+
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script>
+const map = L.map('map').setView([20,0],2);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+opacity:0.3
+}).addTo(map);
+
+let planes = [];
+
+// airline colors
+function airlineColor(callsign){
+if(!callsign) return "#ffd400";
+if(callsign.startsWith("DAL")) return "#ff0000";
+if(callsign.startsWith("UAL")) return "#005daa";
+if(callsign.startsWith("AAL")) return "#cccccc";
+if(callsign.startsWith("SWA")) return "#f9a825";
+return "#ffd400";
+}
+
+// icon
+function icon(angle,color){
+return L.divIcon({
+className:'',
+html:`<div class="plane" style="color:${color};transform: rotate(${angle}deg)">✈</div>`
+});
+}
+
+// curved path
+function curve(start,end){
+let path=[];
+for(let t=0;t<=1;t+=0.02){
+let lat = start[0]*(1-t)+end[0]*t + Math.sin(t*Math.PI)*2;
+let lng = start[1]*(1-t)+end[1]*t;
+path.push([lat,lng]);
+}
+return path;
+}
+
+// load real flights
+async function loadFlights(){
+try{
+let res = await fetch("https://opensky-network.org/api/states/all");
+let data = await res.json();
+
+// clear old planes
+planes.forEach(p=>map.removeLayer(p.marker));
+planes = [];
+
+data.states.slice(0,80).forEach(f=>{
+let lat=f[6], lon=f[5];
+if(!lat||!lon) return;
+
+let nextLat = lat + (Math.random()*4-2);
+let nextLon = lon + (Math.random()*8-4);
+
+let angle = Math.atan2(nextLon-lon,nextLat-lat)*(180/Math.PI);
+let color = airlineColor(f[1]||"");
+
+let path = curve([lat,lon],[nextLat,nextLon]);
+
+let marker = L.marker([lat,lon],{icon:icon(angle,color)}).addTo(map);
+
+let plane = {
+marker:marker,
+path:path,
+i:0,
+s:Math.random()*0.5+0.2,
+callsign:f[1]||"Unknown"
+};
+
+marker.on('click',()=>{
+marker.bindPopup(
+"<b>"+plane.callsign+"</b><br>Live Flight"
+).openPopup();
+});
+
+planes.push(plane);
+});
+
+}catch(e){
+console.log("API blocked");
+}
+}
+
+// smooth movement
+setInterval(()=>{
+planes.forEach(p=>{
+p.i+=p.s;
+if(p.i>=p.path.length)p.i=0;
+let pos=p.path[Math.floor(p.i)];
+if(pos)p.marker.setLatLng(pos);
+});
+},200);
+
+// update real data
+setInterval(loadFlights,15000);
+loadFlights();
+</script>
+
+</body>
+</html>
