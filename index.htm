@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+
+<html>
+<head>
+<title>Flight Radar</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+
+<style>
+body { margin:0; background:#0b1f2a; }
+#map { height:100vh; }
+.plane { font-size:16px; }
+</style>
+
+</head>
+
+<body>
+
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script>
+const map = L.map('map').setView([20,0],2);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+opacity:0.3
+}).addTo(map);
+
+let planes = [];
+
+// icon
+function icon(angle,color){
+return L.divIcon({
+className:'',
+html:`<div class="plane" style="color:${color}; transform: rotate(${angle}deg)">✈</div>`
+});
+}
+
+// TRY REAL FLIGHTS
+async function loadRealFlights(){
+try{
+let res = await fetch("https://opensky-network.org/api/states/all");
+let data = await res.json();
+
+if(!data.states) throw "No data";
+
+planes.forEach(p=>map.removeLayer(p.marker));
+planes = [];
+
+data.states.slice(0,80).forEach(f=>{
+let lat=f[6], lon=f[5];
+if(!lat||!lon) return;
+
+let marker=L.marker([lat,lon],{
+icon:icon(f[10]||0,"#ffd400")
+}).addTo(map);
+
+planes.push({marker});
+});
+
+return true;
+
+}catch(e){
+return false;
+}
+}
+
+// FALLBACK (always works)
+function fakeFlights(){
+for(let i=0;i<50;i++){
+let lat = Math.random()*140 - 70;
+let lon = Math.random()*360 - 180;
+
+let marker=L.marker([lat,lon],{
+icon:icon(Math.random()*360,"#ffd400")
+}).addTo(map);
+
+planes.push({marker});
+}
+}
+
+// LOAD
+async function start(){
+let success = await loadRealFlights();
+
+if(!success){
+console.log("Real flights blocked → using fallback");
+fakeFlights();
+}
+}
+
+start();
+</script>
+
+</body>
+</html>
